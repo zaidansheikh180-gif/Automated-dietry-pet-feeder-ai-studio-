@@ -1,5 +1,13 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@1,400;1,500;1,600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@1,400;1,500;1,600&family=Syncopate:wght@400;700&family=Syne:wght@500;700;800&family=Orbitron:wght@500;700;900&family=Space+Grotesk:wght@400;600;700&display=swap');
 @import "tailwindcss";
+
+@font-face {
+  font-family: 'Quinox';
+  src: url('https://db.onlinewebfonts.com/t/79361a3ec608d08595447a1bc7e77bd8.woff2') format('woff2'),
+       url('https://db.onlinewebfonts.com/t/79361a3ec608d08595447a1bc7e77bd8.woff') format('woff');
+  font-weight: normal;
+  font-style: normal;
+}
 
 * {
   font-family: 'Inter', sans-serif;
@@ -7,6 +15,10 @@
 
 .font-playfair {
   font-family: 'Playfair Display', serif;
+}
+
+.font-quinox {
+  font-family: 'Quinox', 'Syncopate', 'Syne', 'Orbitron', 'Space Grotesk', sans-serif;
 }
 
 @keyframes heroReveal {
