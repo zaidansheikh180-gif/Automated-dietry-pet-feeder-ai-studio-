@@ -43,6 +43,7 @@ bool isDispensing = false;
 unsigned long dispenseStartTime = 0;
 unsigned long currentFeedDuration = DEFAULT_FEED_DURATION;
 int totalFeedCount = 0;
+int selectedPortion = 1;
 
 // Helper to translate ESP8266 WiFi status code into readable string
 String getWiFiStatusString(wl_status_t status) {
