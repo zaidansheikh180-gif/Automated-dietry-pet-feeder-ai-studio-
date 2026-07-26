@@ -33,6 +33,36 @@ interface FeederDashboardProps {
   isLoading: boolean;
 }
 
+function formatTo12Hour(time24: string): string {
+  if (!time24) return '';
+  const parts = time24.split(':');
+  if (parts.length < 2) return time24;
+  let h = parseInt(parts[0], 10);
+  const m = parts[1].padStart(2, '0');
+  if (isNaN(h)) return time24;
+  const period = h >= 12 ? 'PM' : 'AM';
+  h = h % 12;
+  if (h === 0) h = 12;
+  return `${String(h).padStart(2, '0')}:${m} ${period}`;
+}
+
+function parseTime24To12(time24: string) {
+  const parts = time24.split(':');
+  let h = parseInt(parts[0] || '12', 10);
+  const m = parseInt(parts[1] || '0', 10);
+  const period: 'AM' | 'PM' = h >= 12 ? 'PM' : 'AM';
+  h = h % 12;
+  if (h === 0) h = 12;
+  return { hour12: h, minute: m, period };
+}
+
+function convert12To24(hour12: number, minute: number, period: 'AM' | 'PM'): string {
+  let h = hour12;
+  if (period === 'PM' && h < 12) h += 12;
+  if (period === 'AM' && h === 12) h = 0;
+  return `${String(h).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
 export default function FeederDashboard({
   state,
   logs,
@@ -50,6 +80,10 @@ export default function FeederDashboard({
 
   // Schedule modal state
   const [showAddSched, setShowAddSched] = useState(false);
+  const [hour12, setHour12] = useState<number>(12);
+  const [minute, setMinute] = useState<number>(0);
+  const [period, setPeriod] = useState<'AM' | 'PM'>('PM');
+  const [timeMode, setTimeMode] = useState<'12h' | '24h'>('12h');
   const [newTime, setNewTime] = useState('12:00');
   const [newLabel, setNewLabel] = useState('Lunch Meal');
   const [newPet, setNewPet] = useState('Munchkin Cat (Milo)');
@@ -73,9 +107,10 @@ export default function FeederDashboard({
 
   const handleCreateSched = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTime || !newLabel) return;
+    const computedTime = timeMode === '12h' ? convert12To24(hour12, minute, period) : newTime;
+    if (!computedTime || !newLabel) return;
     onAddSchedule({
-      time: newTime,
+      time: computedTime,
       label: newLabel,
       pet: newPet,
       portion: newPortion,
@@ -368,7 +403,10 @@ export default function FeederDashboard({
                 }`}
               >
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-2xl font-mono font-bold text-white">{s.time}</span>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl font-mono font-bold text-white">{formatTo12Hour(s.time)}</span>
+                    <span className="text-xs font-mono text-zinc-500 font-normal">({s.time})</span>
+                  </div>
                   <button
                     onClick={() => onToggleSchedule(s.id, !s.enabled)}
                     className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
@@ -423,14 +461,141 @@ export default function FeederDashboard({
                 <h3 className="text-xl font-bold font-playfair italic">Add New Feeding Timer</h3>
                 <form onSubmit={handleCreateSched} className="space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-zinc-400 mb-1">Schedule Time (24h)</label>
-                    <input
-                      type="time"
-                      value={newTime}
-                      onChange={(e) => setNewTime(e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm font-mono text-white focus:outline-none focus:border-[#e8702a]"
-                      required
-                    />
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+                        Schedule Time & AM/PM
+                      </label>
+                      <div className="flex items-center gap-1 bg-zinc-950 p-0.5 rounded-lg border border-zinc-800 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => setTimeMode('12h')}
+                          className={`px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
+                            timeMode === '12h' ? 'bg-[#e8702a] text-white' : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          12-Hour (AM/PM)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTimeMode('24h')}
+                          className={`px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
+                            timeMode === '24h' ? 'bg-[#e8702a] text-white' : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          24-Hour
+                        </button>
+                      </div>
+                    </div>
+
+                    {timeMode === '12h' ? (
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-3 gap-2 items-center">
+                          {/* Hour Selector */}
+                          <div>
+                            <label className="block text-[10px] text-zinc-500 mb-1">Hour (1-12)</label>
+                            <select
+                              value={hour12}
+                              onChange={(e) => {
+                                const h = parseInt(e.target.value, 10);
+                                setHour12(h);
+                                setNewTime(convert12To24(h, minute, period));
+                              }}
+                              className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm font-mono text-white focus:outline-none focus:border-[#e8702a] cursor-pointer"
+                            >
+                              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((h) => (
+                                <option key={h} value={h}>
+                                  {String(h).padStart(2, '0')}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          {/* Minute Selector */}
+                          <div>
+                            <label className="block text-[10px] text-zinc-500 mb-1">Minute (00-59)</label>
+                            <select
+                              value={minute}
+                              onChange={(e) => {
+                                const m = parseInt(e.target.value, 10);
+                                setMinute(m);
+                                setNewTime(convert12To24(hour12, m, period));
+                              }}
+                              className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-sm font-mono text-white focus:outline-none focus:border-[#e8702a] cursor-pointer"
+                            >
+                              {Array.from({ length: 60 }, (_, i) => i).map((m) => (
+                                <option key={m} value={m}>
+                                  {String(m).padStart(2, '0')}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          {/* AM / PM Selector */}
+                          <div>
+                            <label className="block text-[10px] text-zinc-500 mb-1">AM / PM</label>
+                            <div className="flex bg-zinc-950 p-1 rounded-xl border border-zinc-800">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPeriod('AM');
+                                  setNewTime(convert12To24(hour12, minute, 'AM'));
+                                }}
+                                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                  period === 'AM'
+                                    ? 'bg-[#e8702a] text-white shadow-md'
+                                    : 'text-zinc-400 hover:text-white'
+                                }`}
+                              >
+                                AM
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPeriod('PM');
+                                  setNewTime(convert12To24(hour12, minute, 'PM'));
+                                }}
+                                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                  period === 'PM'
+                                    ? 'bg-[#e8702a] text-white shadow-md'
+                                    : 'text-zinc-400 hover:text-white'
+                                }`}
+                              >
+                                PM
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Calculated preview */}
+                        <div className="flex items-center justify-between px-3 py-2 bg-zinc-950/80 rounded-xl border border-zinc-800/80 text-xs">
+                          <span className="text-zinc-400">Feeding Time:</span>
+                          <span className="font-mono font-bold text-[#e8702a]">
+                            {String(hour12).padStart(2, '0')}:{String(minute).padStart(2, '0')} {period}
+                            <span className="text-zinc-500 text-[11px] font-normal ml-2">({convert12To24(hour12, minute, period)} 24h)</span>
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <input
+                          type="time"
+                          value={newTime}
+                          onChange={(e) => {
+                            setNewTime(e.target.value);
+                            const parsed = parseTime24To12(e.target.value);
+                            setHour12(parsed.hour12);
+                            setMinute(parsed.minute);
+                            setPeriod(parsed.period);
+                          }}
+                          className="w-full px-4 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm font-mono text-white focus:outline-none focus:border-[#e8702a]"
+                          required
+                        />
+                        <div className="flex items-center justify-between px-3 py-2 mt-2 bg-zinc-950/80 rounded-xl border border-zinc-800/80 text-xs">
+                          <span className="text-zinc-400">12-Hour Format:</span>
+                          <span className="font-mono font-bold text-[#e8702a]">{formatTo12Hour(newTime)}</span>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div>
