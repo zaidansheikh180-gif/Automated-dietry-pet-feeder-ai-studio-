@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Menu, X, ChevronRight, Power, ArrowLeft, Sliders, Home, ChevronDown, Zap, Clock, ShieldCheck, Heart, Sparkles, HeartHandshake, Cpu, Wifi, Scale, CheckCircle2, Code2, Layers, Activity } from 'lucide-react';
+import { Menu, X, ChevronRight, Power, ArrowLeft, Sliders, Home, ChevronDown, Zap, Clock, ShieldCheck, Heart, Sparkles, HeartHandshake, Cpu, Wifi, Scale, CheckCircle2, Code2, Layers, Activity, Globe, ExternalLink, Github } from 'lucide-react';
 import RevealLayer from './components/RevealLayer';
 import InteractiveModal from './components/InteractiveModal';
 import FeederDashboard from './components/FeederDashboard';
@@ -33,6 +33,7 @@ export default function App() {
   const [modalType, setModalType] = useState<ModalType>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activePage, setActivePage] = useState<'home' | 'control-panel'>('home');
+  const [inAboutSection, setInAboutSection] = useState(false);
 
   // Feeder API state
   const [feederState, setFeederState] = useState<FeederState>({
@@ -190,6 +191,31 @@ export default function App() {
     };
   }, []);
 
+  // Track scrolling to hide top navbar when in About Us section
+  useEffect(() => {
+    const handleScroll = () => {
+      if (activePage !== 'home') {
+        setInAboutSection(false);
+        return;
+      }
+      const aboutElem = document.getElementById('about-section');
+      if (aboutElem) {
+        const rect = aboutElem.getBoundingClientRect();
+        if (rect.top <= window.innerHeight * 0.6) {
+          setInAboutSection(true);
+        } else {
+          setInAboutSection(false);
+        }
+      } else {
+        setInAboutSection(false);
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    handleScroll();
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [activePage]);
+
   const goToPage = (page: 'home' | 'control-panel') => {
     setActivePage(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -201,7 +227,13 @@ export default function App() {
       style={{ fontFamily: "'Inter', sans-serif" }}
     >
       {/* Fixed Navigation */}
-      <nav className="fixed top-0 left-0 right-0 z-[100] flex items-center justify-between p-4 sm:p-5 bg-transparent">
+      <nav
+        className={`fixed top-0 left-0 right-0 z-[100] flex items-center justify-between p-4 sm:p-5 bg-transparent transition-all duration-500 ease-in-out ${
+          inAboutSection
+            ? 'opacity-0 pointer-events-none -translate-y-full'
+            : 'opacity-100 pointer-events-auto translate-y-0'
+        }`}
+      >
         {/* Left Logo */}
         <div className="flex items-center gap-4 sm:gap-6">
           <div
@@ -525,16 +557,27 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 3D Action Button */}
-                <ScrollRevealBox delayMs={100} className="pt-6 border-t border-emerald-500/20">
+                {/* 3D Action Buttons & Live Web Link */}
+                <ScrollRevealBox delayMs={100} className="pt-6 border-t border-emerald-500/20 flex flex-col sm:flex-row items-center justify-center gap-4">
                   <button
                     onClick={() => goToPage('control-panel')}
-                    className="inline-flex items-center gap-3 backdrop-blur-md bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-500 text-black font-extrabold text-sm px-9 py-4 rounded-full transition-all duration-300 hover:scale-105 cursor-pointer shadow-[0_10px_30px_rgba(16,185,129,0.4),inset_0_1px_0_rgba(255,255,255,0.4)] border border-emerald-300/40"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-3 backdrop-blur-md bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-500 text-black font-extrabold text-sm px-8 py-3.5 rounded-full transition-all duration-300 hover:scale-105 cursor-pointer shadow-[0_10px_30px_rgba(16,185,129,0.4),inset_0_1px_0_rgba(255,255,255,0.4)] border border-emerald-300/40"
                   >
                     <Sliders className="w-4 h-4 text-black" />
                     <span>Open Feeder Control Panel</span>
                     <ChevronRight className="w-4 h-4 text-black animate-pulse" />
                   </button>
+
+                  <a
+                    href="https://automated-dietry-pet-feeder.ai.studio"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 backdrop-blur-md bg-black/80 hover:bg-emerald-950/80 text-emerald-300 hover:text-emerald-200 font-bold text-sm px-7 py-3.5 rounded-full border border-emerald-500/40 hover:border-emerald-400 transition-all duration-300 hover:scale-105 shadow-[0_4px_20px_rgba(0,0,0,0.8)]"
+                  >
+                    <Globe className="w-4 h-4 text-emerald-400" />
+                    <span>automated-dietry-pet-feeder.ai.studio</span>
+                    <ExternalLink className="w-3.5 h-3.5 text-emerald-400/70" />
+                  </a>
                 </ScrollRevealBox>
               </div>
             </div>
@@ -593,6 +636,31 @@ export default function App() {
           />
         </main>
       )}
+
+      {/* Global Footer */}
+      <footer className="w-full bg-[#020504] border-t border-emerald-950/80 text-zinc-500 py-10 px-4 sm:px-8 text-xs">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <img src={nutripawsLogo} alt="NutriPaws" className="w-7 h-7 rounded-full border border-emerald-500/40 object-cover" />
+            <span className="text-zinc-300 font-semibold tracking-wide">NutriPaws Smart Pet Feeder</span>
+            <span className="text-zinc-600">•</span>
+            <span className="text-emerald-500 font-mono text-[11px]">IoT Ecosystem</span>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <a
+              href="https://automated-dietry-pet-feeder.ai.studio"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-emerald-400 hover:text-emerald-300 transition-colors font-mono"
+            >
+              <Globe className="w-3.5 h-3.5" />
+              <span>automated-dietry-pet-feeder.ai.studio</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+        </div>
+      </footer>
 
       {/* Interactive Modal */}
       <InteractiveModal
