@@ -1,11 +1,11 @@
 # NutriPaws — Automated Dietary Pet Feeder
 
-[![NutriPaws Smart Feeder](https://img.shields.io/badge/NutriPaws-Smart_Pet_Feeder-10B981?style=for-the-badge&logo=pet-feeder)](https://automated-dietry-pet-feeder.ai.studio)
-[![Live Website](https://img.shields.io/badge/Live_App-automated--dietry--pet--feeder.ai.studio-00FF87?style=for-the-badge&logo=google-chrome)](https://automated-dietry-pet-feeder.ai.studio)
+[![NutriPaws Smart Feeder](https://img.shields.io/badge/NutriPaws-Smart_Pet_Feeder-10B981?style=for-the-badge&logo=pet-feeder)](https://automated-dietry-pet-feeder-155854923286.asia-southeast1.run.app)
+[![Live Website](https://img.shields.io/badge/Live_App-automated--dietry--pet--feeder.asia--southeast1.run.app-00FF87?style=for-the-badge&logo=google-chrome)](https://automated-dietry-pet-feeder-155854923286.asia-southeast1.run.app)
 
 > **NutriPaws** is an end-to-end IoT smart pet feeding ecosystem engineered for precise dietary care, remote meal scheduling, real-time portion control, and effortless pet wellness.
 
-🌐 **Official Live Application**: [https://automated-dietry-pet-feeder.ai.studio](https://automated-dietry-pet-feeder.ai.studio)
+🌐 **Official Live Application**: [https://automated-dietry-pet-feeder-155854923286.asia-southeast1.run.app](https://automated-dietry-pet-feeder-155854923286.asia-southeast1.run.app)
 
 ---
 
@@ -67,4 +67,4 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## 🔗 Official Website
 Experience the live interactive control panel at:
-👉 **[https://automated-dietry-pet-feeder.ai.studio](https://automated-dietry-pet-feeder.ai.studio)**
+👉 **[https://automated-dietry-pet-feeder-155854923286.asia-southeast1.run.app](https://automated-dietry-pet-feeder-155854923286.asia-southeast1.run.app)**
