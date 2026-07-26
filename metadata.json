@@ -1,0 +1,6 @@
+{
+  "name": "Lithos Geology",
+  "description": "Full-screen dark-themed hero section with interactive cursor-following reveal spotlight for Lithos geology brand.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
