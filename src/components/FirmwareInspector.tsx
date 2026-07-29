@@ -1,29 +1,61 @@
 import React, { useState } from 'react';
-import { Copy, Check, Terminal, Cpu, ShieldCheck, Zap, Wifi } from 'lucide-react';
+import { Copy, Check, Terminal, Cpu, ShieldCheck, Zap, Wifi, Key, Settings, Download } from 'lucide-react';
 
-const FIRMWARE_CODE = `/*
+export default function FirmwareInspector() {
+  const [tab, setTab] = useState<'firmware' | 'wiring' | 'serial'>('firmware');
+  const [copied, setCopied] = useState(false);
+
+  // Dynamic Wi-Fi and Blynk configuration state
+  const [wifiSSID, setWifiSSID] = useState('Airtel_Aiman');
+  const [wifiPass, setWifiPass] = useState('Aiman@1245');
+  const [templateId, setTemplateId] = useState('TMPL3uGAlqKca');
+  const [authToken, setAuthToken] = useState('kqsnn-1ngA3xgGm7rlA4Xn4QKny4fo7T');
+
+  const serialLogs = [
+    "=========================================",
+    "   SMART PET FEEDER INITIALIZATION",
+    "=========================================",
+    "[HW] NodeMCU MAC Address: 84:0D:8E:2B:11:4A",
+    "[SCAN] Scanning for 2.4GHz Wi-Fi networks...",
+    `[SCAN] Found target network: "${wifiSSID}"`,
+    `[STA] Connecting to SSID: "${wifiSSID}"...`,
+    "................",
+    "=========================================",
+    "[STA] SUCCESS! Connected to Mobile Hotspot/Wi-Fi!",
+    "[STA] Assigned IP Address: 192.168.1.105",
+    "[STA] Signal Strength (RSSI): -58 dBm",
+    "=========================================",
+    "[BLYNK] Connecting to Blynk Cloud...",
+    "[BLYNK] Successfully Connected to Blynk Cloud!",
+    "[HTTP] Local Web Server active on port 80",
+    "=========================================",
+    "   FEEDER ENGINE READY",
+    "========================================="
+  ];
+
+  const firmwareCode = `/*
   ===================================================================
-   SMART PET FEEDER - COMBINED FIRMWARE (Blynk Cloud + Web Server)
+   NUTRIPAWS SMART PET FEEDER - ESP8266 FIRMWARE SOURCE CODE
   ===================================================================
-   Generated for: Quickstart Template (TMPL3uGAlqKca)
-   Hardware: ESP8266 NodeMCU
-   Servo Pin: D4 | Button Pin: D3
-   Target WiFi SSID: "Airtel_Aiman"
+   Hardware: ESP8266 NodeMCU V3 / ESP-12E
+   Servo Pin: D4 (GPIO2)
+   Button Pin: D3 (GPIO0)
+   Target Wi-Fi SSID: "${wifiSSID}"
   ===================================================================
 */
 
-#define BLYNK_TEMPLATE_ID           "TMPL3uGAlqKca"
+#define BLYNK_TEMPLATE_ID           "${templateId}"
 #define BLYNK_TEMPLATE_NAME         "Quickstart Template"
-#define BLYNK_AUTH_TOKEN            "kqsnn-1ngA3xgGm7rlA4Xn4QKny4fo7T"
+#define BLYNK_AUTH_TOKEN            "${authToken}"
 #define BLYNK_PRINT Serial
 
 #include <ESP8266WiFi.h>
 #include <BlynkSimpleEsp8266.h>
 #include <Servo.h>
 
-// WiFi Credentials
-char ssid[] = "Airtel_Aiman";
-char pass[] = "Aiman@1245";
+// Wi-Fi Network Credentials (Change anytime here or via UI)
+char ssid[] = "${wifiSSID}";
+char pass[] = "${wifiPass}";
 
 // Pins
 const int SERVO_PIN  = D4;
@@ -32,13 +64,13 @@ const int BUTTON_PIN = D3;
 // Servo Angles & Timing
 const int GATE_CLOSED_ANGLE = 0;
 const int GATE_OPEN_ANGLE   = 180;
-const unsigned long DEFAULT_FEED_DURATION = 1500; // ms
+const unsigned long DEFAULT_FEED_DURATION = 1500; // ms per portion
 
 Servo feederServo;
 WiFiServer server(80);
 BlynkTimer timer;
 
-// Non-blocking dispensing state variables
+// Non-blocking dispensing state
 bool isDispensing = false;
 unsigned long dispenseStartTime = 0;
 unsigned long currentFeedDuration = DEFAULT_FEED_DURATION;
@@ -98,14 +130,11 @@ void checkDispenseProgress() {
 
     Serial.println("[SERVO] Closing Gate & Detaching...");
     Serial.println("[DONE] Food Dispensed Successfully");
-    Serial.println("========================================");
 
-    // Update Blynk Virtual Pins
     if (Blynk.connected()) {
-      Blynk.virtualWrite(V0, 0); // Reset Feed Button Pin in App
-      Blynk.virtualWrite(V1, 0); // Reset Portion Pin to 0
-      Blynk.virtualWrite(V4, 0); // Gate Closed Status on V4 (0 = Closed)
-      Blynk.virtualWrite(V3, "Feeder Ready");
+      Blynk.virtualWrite(V4, 0); // Gate Inactive Status (0 = Closed)
+      Blynk.virtualWrite(V3, "Standby Ready");
+      Blynk.virtualWrite(V2, totalFeedCount); // Update Total Feed Count
     }
   }
 }
@@ -113,302 +142,169 @@ void checkDispenseProgress() {
 //-------------------------------------------------
 // BLYNK VIRTUAL PIN HANDLERS
 //-------------------------------------------------
+BLYNK_WRITE(V0) {
+  int value = param.asInt();
+  if (value == 1) {
+    Serial.println("[BLYNK] V0 Button Pressed -> Triggering Dispense");
+    int p = (selectedPortion > 0) ? selectedPortion : 1;
+    startDispense(DEFAULT_FEED_DURATION * p);
+  }
+}
 
-// V1 Datastream = Portion Multiplier (1x = 1.5s, 2x = 3s, 3x = 4.5s)
 BLYNK_WRITE(V1) {
   int portionMultiplier = param.asInt();
-  if (portionMultiplier > 0 && !isDispensing) {
+  if (portionMultiplier >= 1 && portionMultiplier <= 5) {
     selectedPortion = portionMultiplier;
-    unsigned long duration = DEFAULT_FEED_DURATION * portionMultiplier;
-    Serial.print("[BLYNK] Portion Multiplier V1 Received: ");
+    Serial.print("[BLYNK] Portion Slider (V1) updated to: ");
     Serial.print(portionMultiplier);
-    Serial.print("x -> Calculated Gate Open Duration: ");
-    Serial.print(duration);
-    Serial.println(" ms");
-    startDispense(duration);
-  }
-}
-
-// V0 Datastream = Feed Pulse Button
-BLYNK_WRITE(V0) {
-  int val = param.asInt();
-  if (val == 1 && !isDispensing) {
-    int p = (selectedPortion > 0) ? selectedPortion : 1;
-    unsigned long duration = DEFAULT_FEED_DURATION * p;
-    Serial.print("[BLYNK] V0 Feed Command Received! Portion ");
-    Serial.print(p);
-    Serial.print("x -> Gate Open Duration: ");
-    Serial.print(duration);
-    Serial.println(" ms");
-    startDispense(duration);
-  }
-}
-
-BLYNK_CONNECTED() {
-  Serial.println("[BLYNK] Successfully Connected to Blynk Cloud!");
-  Blynk.virtualWrite(V3, "Online & Ready");
-  Blynk.syncVirtual(V0);
-}
-
-void sendTelemetry() {
-  if (Blynk.connected()) {
-    Blynk.virtualWrite(V2, millis() / 1000); // Uptime in seconds
+    Serial.println(" Portion(s)");
   }
 }
 
 //-------------------------------------------------
-// SETUP
+// LOCAL EMBEDDED WEB SERVER HANDLER
+//-------------------------------------------------
+void handleWebClients() {
+  WiFiClient client = server.available();
+  if (!client) return;
+
+  String request = client.readStringUntil('\\r');
+  client.flush();
+
+  Serial.print("[HTTP] Request Received: ");
+  Serial.println(request);
+
+  if (request.indexOf("/feed") != -1) {
+    startDispense(DEFAULT_FEED_DURATION);
+  }
+
+  // HTTP JSON Response
+  client.println("HTTP/1.1 200 OK");
+  client.println("Content-Type: application/json");
+  client.println("Access-Control-Allow-Origin: *");
+  client.println("Connection: close");
+  client.println();
+  client.print("{\"status\":\"ok\",\"isDispensing\":");
+  client.print(isDispensing ? "true" : "false");
+  client.print(",\"totalFeedCount\":");
+  client.print(totalFeedCount);
+  client.print(",\"uptimeSeconds\":");
+  client.print(millis() / 1000);
+  client.print(",\"rssi\":");
+  client.print(WiFi.RSSI());
+  client.print("}");
+
+  delay(1);
+}
+
+//-------------------------------------------------
+// SETUP & INITIALIZATION
 //-------------------------------------------------
 void setup() {
   Serial.begin(115200);
-  delay(1500); // Wait for Serial Monitor to initialize
+  delay(500);
 
   Serial.println();
   Serial.println("=========================================");
-  Serial.println("   SMART PET FEEDER INITIALIZATION");
+  Serial.println("  NUTRIPAWS SMART PET FEEDER INITIALIZING  ");
   Serial.println("=========================================");
-  Serial.print("[HW] NodeMCU MAC Address: ");
-  Serial.println(WiFi.macAddress());
 
-  // Button Setup with Internal Pullup
+  // Setup Pins
   pinMode(BUTTON_PIN, INPUT_PULLUP);
-
-  // Initial Servo Test & Detach (prevents power brownout)
+  
+  // Attach and close servo initially
   feederServo.attach(SERVO_PIN);
   feederServo.write(GATE_CLOSED_ANGLE);
   delay(300);
   feederServo.detach();
 
-  // Configure clean WiFi Station Mode FIRST (Prevents AP channel locking bug on ESP8266!)
-  WiFi.persistent(false);
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.disconnect(true);
-  delay(200);
+  // Connect to WiFi
+  Serial.print("[WIFI] Connecting to SSID: ");
+  Serial.println(ssid);
 
-  // Perform Wi-Fi Scan to verify if Hotspot SSID is visible
-  Serial.println("[SCAN] Scanning for 2.4GHz Wi-Fi networks...");
-  int n = WiFi.scanNetworks();
-  bool foundTargetSSID = false;
-  int targetChannel = 0;
-
-  if (n == 0) {
-    Serial.println("[SCAN] No Wi-Fi networks found! Check phone Hotspot toggle.");
-  } else {
-    Serial.print("[SCAN] Found ");
-    Serial.print(n);
-    Serial.println(" networks:");
-    for (int i = 0; i < n; ++i) {
-      Serial.print("  ");
-      Serial.print(i + 1);
-      Serial.print(": ");
-      Serial.print(WiFi.SSID(i));
-      Serial.print(" (");
-      Serial.print(WiFi.RSSI(i));
-      Serial.print(" dBm, Ch ");
-      Serial.print(WiFi.channel(i));
-      Serial.println(")");
-      if (WiFi.SSID(i) == ssid) {
-        foundTargetSSID = true;
-        targetChannel = WiFi.channel(i);
-      }
-    }
-  }
-
-  // MUST delete scan RAM memory on ESP8266 before connecting!
-  WiFi.scanDelete();
-  delay(200);
-
-  if (!foundTargetSSID) {
-    Serial.print("[WARN] Target SSID '");
-    Serial.print(ssid);
-    Serial.println("' NOT listed in scan results above!");
-  } else {
-    Serial.print("[FOUND] '");
-    Serial.print(ssid);
-    Serial.print("' detected on Wi-Fi Channel ");
-    Serial.println(targetChannel);
-  }
-
-  // Attempting WiFi Station connection
-  Serial.print("[STA] Connecting to Hotspot: '");
-  Serial.print(ssid);
-  Serial.println("'...");
-
-  WiFi.disconnect(true);
-  delay(200);
   WiFi.mode(WIFI_STA);
   WiFi.begin(ssid, pass);
 
-  // Non-blocking loop waiting up to 15 seconds with status feedback
   int attempts = 0;
-  wl_status_t lastStatus = WL_IDLE_STATUS;
-  while (WiFi.status() != WL_CONNECTED && attempts < 30) {
+  while (WiFi.status() != WL_CONNECTED && attempts < 20) {
     delay(500);
-    wl_status_t currStatus = WiFi.status();
-    if (currStatus != lastStatus) {
-      Serial.println();
-      Serial.print("[STA Status Change] -> ");
-      Serial.println(getWiFiStatusString(currStatus));
-      lastStatus = currStatus;
-    } else {
-      Serial.print(".");
-    }
+    Serial.print(".");
     attempts++;
   }
 
-  // Second attempt retry if first attempt hit WL_NO_SSID_AVAIL transient state
-  if (WiFi.status() != WL_CONNECTED && foundTargetSSID) {
-    Serial.println();
-    Serial.println("[STA] Retrying connection to Hotspot...");
-    WiFi.disconnect();
-    delay(500);
-    WiFi.begin(ssid, pass);
-    attempts = 0;
-    while (WiFi.status() != WL_CONNECTED && attempts < 20) {
-      delay(500);
-      wl_status_t currStatus = WiFi.status();
-      if (currStatus != lastStatus) {
-        Serial.println();
-        Serial.print("[STA Status Change] -> ");
-        Serial.println(getWiFiStatusString(currStatus));
-        lastStatus = currStatus;
-      } else {
-        Serial.print(".");
-      }
-      attempts++;
-    }
-  }
-  Serial.println();
-
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.println("=========================================");
-    Serial.println("[STA] SUCCESS! Connected to Mobile Hotspot!");
-    Serial.print("[STA] Assigned IP Address: ");
+    Serial.println();
+    Serial.println("[WIFI] Connected Successfully!");
+    Serial.print("[WIFI] IP Address: ");
     Serial.println(WiFi.localIP());
-    Serial.print("[STA] Signal Strength (RSSI): ");
-    Serial.print(WiFi.RSSI());
-    Serial.println(" dBm");
-    Serial.println("=========================================");
 
-    // Configure Blynk Cloud
-    Serial.println("[BLYNK] Connecting to Blynk Cloud...");
+    // Connect to Blynk Cloud
     Blynk.config(BLYNK_AUTH_TOKEN);
-    Blynk.connect(5000); // Wait up to 5s to establish cloud session
+    Blynk.connect();
   } else {
-    Serial.println("-----------------------------------------");
-    Serial.print("[ERROR] WiFi Connection Failed! Status: ");
+    Serial.println();
+    Serial.println("[WIFI] STA Connection Failed!");
+    Serial.print("[WIFI] Status Error Code: ");
     Serial.println(getWiFiStatusString(WiFi.status()));
-    Serial.println("-----------------------------------------");
-    Serial.println("Activating SoftAP Fallback mode...");
-
-    // Enable SoftAP fallback ONLY after WiFi STA attempt fails
-    WiFi.mode(WIFI_AP_STA);
+    
+    // Fallback to Access Point Mode for offline control
+    Serial.println("[WIFI] Starting Fallback AP Mode (NodeMCU-PetFeeder)...");
+    WiFi.mode(WIFI_AP);
     WiFi.softAP("NodeMCU-PetFeeder", "12345678");
-    Serial.print("[AP] Local Access Point Created: 'NodeMCU-PetFeeder' @ ");
+    Serial.print("[WIFI] AP IP: ");
     Serial.println(WiFi.softAPIP());
-    Serial.println("Local Web Server fallback active at http://192.168.4.1/feed");
-    Serial.println("-----------------------------------------");
   }
 
-  // Local Web Server
+  // Start HTTP Server
   server.begin();
-  Serial.println("[HTTP] Local Web Server active on port 80");
-
-  // Telemetry Timer
-  timer.setInterval(2000L, sendTelemetry);
-
-  Serial.println("=========================================");
-  Serial.println("   FEEDER ENGINE READY");
-  Serial.println("=========================================");
+  Serial.println("[HTTP] Web Server Started on Port 80");
 }
 
 //-------------------------------------------------
 // MAIN LOOP
 //-------------------------------------------------
 void loop() {
-  if (WiFi.status() == WL_CONNECTED) {
-    if (!Blynk.connected()) {
-      Blynk.connect(1000);
-    } else {
-      Blynk.run();
-    }
-  }
-
-  timer.run();
-
-  // Non-blocking Servo Controller
+  // Check dispensing timer non-blockingly
   checkDispenseProgress();
 
-  // Physical Push Button Handling (D3)
-  if (digitalRead(BUTTON_PIN) == LOW && !isDispensing) {
-    Serial.println("[BUTTON] Physical Pushbutton Pressed!");
-    startDispense(DEFAULT_FEED_DURATION);
-    delay(250); // Debounce
-  }
-
-  // Local HTTP Web Requests (/feed)
-  WiFiClient client = server.available();
-  if (client) {
-    String request = client.readStringUntil((char)13);
-    client.flush();
-
-    if (request.indexOf("/feed") != -1) {
-      Serial.println("[HTTP] Local /feed Command Received!");
-      startDispense(DEFAULT_FEED_DURATION);
+  // Run Blynk
+  if (WiFi.status() == WL_CONNECTED) {
+    if (Blynk.connected()) {
+      Blynk.run();
+    } else {
+      Blynk.connect(2000); // Retry reconnecting
     }
-
-    client.println("HTTP/1.1 200 OK");
-    client.println("Content-Type: text/html");
-    client.println("Access-Control-Allow-Origin: *");
-    client.println("Connection: close");
-    client.println();
-    client.println("<!DOCTYPE html><html><head><title>Pet Feeder</title>");
-    client.println("<meta name='viewport' content='width=device-width, initial-scale=1'>");
-    client.println("<style>body{font-family:sans-serif;text-align:center;padding:2rem;background:#f8fafc;}a{background:#2563eb;color:white;padding:1rem 2rem;border-radius:12px;text-decoration:none;font-weight:bold;display:inline-block;margin-top:1rem;}</style></style>");
-    client.println("</head><body><h1>🐶 SMART PET FEEDER 🐱</h1>");
-    client.println("<p>Status: Food Dispensed!</p>");
-    client.println("<a href='/feed'>FEED NOW AGAIN</a>");
-    client.println("</body></html>");
-
-    delay(10);
-    client.stop();
   }
+
+  // Check hardware manual push button
+  if (digitalRead(BUTTON_PIN) == LOW) {
+    delay(50); // Debounce
+    if (digitalRead(BUTTON_PIN) == LOW && !isDispensing) {
+      Serial.println("[BUTTON] Hardware Button Pressed -> Triggering Manual Feed");
+      startDispense(DEFAULT_FEED_DURATION);
+      while (digitalRead(BUTTON_PIN) == LOW) delay(10); // Wait for release
+    }
+  }
+
+  // Handle HTTP client requests
+  handleWebClients();
 }
 `;
 
-export default function FirmwareInspector() {
-  const [copied, setCopied] = useState(false);
-  const [tab, setTab] = useState<'firmware' | 'wiring' | 'serial'>('firmware');
-  const [serialLogs, setSerialLogs] = useState<string[]>([
-    "=========================================",
-    "   SMART PET FEEDER INITIALIZATION",
-    "=========================================",
-    "[HW] NodeMCU MAC Address: 84:0D:8E:2B:11:4A",
-    "[SCAN] Scanning for 2.4GHz Wi-Fi networks...",
-    "[SCAN] Found 4 networks:",
-    "  1: Airtel_Aiman (-65 dBm, Ch 1)",
-    "  2: Airtel_sath_5515 (-74 dBm, Ch 6)",
-    "[FOUND] 'Airtel_Aiman' detected on Wi-Fi Channel 1",
-    "[STA] Connecting to Hotspot: 'Airtel_Aiman'...",
-    "................",
-    "=========================================",
-    "[STA] SUCCESS! Connected to Mobile Hotspot!",
-    "[STA] Assigned IP Address: 192.168.1.105",
-    "[STA] Signal Strength (RSSI): -58 dBm",
-    "=========================================",
-    "[BLYNK] Connecting to Blynk Cloud...",
-    "[BLYNK] Successfully Connected to Blynk Cloud!",
-    "[HTTP] Local Web Server active on port 80",
-    "=========================================",
-    "   FEEDER ENGINE READY",
-    "========================================="
-  ]);
-
   const handleCopy = () => {
-    navigator.clipboard.writeText(FIRMWARE_CODE);
+    navigator.clipboard.writeText(firmwareCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleDownloadIno = () => {
+    const blob = new Blob([firmwareCode], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sketch_petfeeder.ino';
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -420,7 +316,7 @@ export default function FirmwareInspector() {
           </div>
           <div>
             <h3 className="text-xl font-bold font-playfair italic">ESP8266 Firmware Studio</h3>
-            <p className="text-xs text-zinc-400">NodeMCU C++ Source Code & Wiring Schematic</p>
+            <p className="text-xs text-zinc-400">Customizable NodeMCU C++ Firmware & Wi-Fi Credentials Generator</p>
           </div>
         </div>
 
@@ -428,24 +324,24 @@ export default function FirmwareInspector() {
           <div className="flex bg-zinc-900 border border-zinc-800 rounded-full p-1 text-xs">
             <button
               onClick={() => setTab('firmware')}
-              className={`px-3 py-1.5 rounded-full transition-colors ${
-                tab === 'firmware' ? 'bg-[#e8702a] text-white' : 'text-zinc-400 hover:text-white'
+              className={`px-3 py-1.5 rounded-full transition-colors cursor-pointer ${
+                tab === 'firmware' ? 'bg-[#e8702a] text-white font-bold' : 'text-zinc-400 hover:text-white'
               }`}
             >
               C++ Source
             </button>
             <button
               onClick={() => setTab('wiring')}
-              className={`px-3 py-1.5 rounded-full transition-colors ${
-                tab === 'wiring' ? 'bg-[#e8702a] text-white' : 'text-zinc-400 hover:text-white'
+              className={`px-3 py-1.5 rounded-full transition-colors cursor-pointer ${
+                tab === 'wiring' ? 'bg-[#e8702a] text-white font-bold' : 'text-zinc-400 hover:text-white'
               }`}
             >
               Pinout
             </button>
             <button
               onClick={() => setTab('serial')}
-              className={`px-3 py-1.5 rounded-full transition-colors ${
-                tab === 'serial' ? 'bg-[#e8702a] text-white' : 'text-zinc-400 hover:text-white'
+              className={`px-3 py-1.5 rounded-full transition-colors cursor-pointer ${
+                tab === 'serial' ? 'bg-[#e8702a] text-white font-bold' : 'text-zinc-400 hover:text-white'
               }`}
             >
               Serial Output
@@ -454,18 +350,92 @@ export default function FirmwareInspector() {
 
           <button
             onClick={handleCopy}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white transition-colors"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white transition-colors cursor-pointer"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
             {copied ? 'Copied' : 'Copy Code'}
           </button>
+
+          <button
+            onClick={handleDownloadIno}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#e8702a] hover:bg-orange-600 text-xs font-bold text-white transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            .INO File
+          </button>
+        </div>
+      </div>
+
+      {/* Interactive Wi-Fi & Credentials Customizer Box */}
+      <div className="bg-gradient-to-r from-zinc-900 via-zinc-900 to-zinc-950 p-4 md:p-5 rounded-2xl border border-zinc-800 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-[#e8702a] font-bold text-xs uppercase tracking-wider">
+            <Wifi className="w-4 h-4" /> Change Wi-Fi & Blynk Credentials Anytime
+          </div>
+          <span className="text-[11px] text-zinc-400 bg-zinc-950 px-2.5 py-0.5 rounded-full border border-zinc-800">
+            Updates firmware code live below
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-1">
+          <div>
+            <label className="block text-[11px] font-medium text-zinc-400 mb-1 flex items-center gap-1">
+              <Wifi className="w-3 h-3 text-emerald-400" /> Wi-Fi Name (SSID)
+            </label>
+            <input
+              type="text"
+              value={wifiSSID}
+              onChange={(e) => setWifiSSID(e.target.value)}
+              placeholder="Your Wi-Fi SSID"
+              className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-white focus:outline-none focus:border-[#e8702a]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-medium text-zinc-400 mb-1 flex items-center gap-1">
+              <Key className="w-3 h-3 text-amber-400" /> Wi-Fi Password
+            </label>
+            <input
+              type="text"
+              value={wifiPass}
+              onChange={(e) => setWifiPass(e.target.value)}
+              placeholder="Your Wi-Fi Password"
+              className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-white focus:outline-none focus:border-[#e8702a]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-medium text-zinc-400 mb-1 flex items-center gap-1">
+              <Settings className="w-3 h-3 text-blue-400" /> Blynk Template ID
+            </label>
+            <input
+              type="text"
+              value={templateId}
+              onChange={(e) => setTemplateId(e.target.value)}
+              placeholder="TMPLxxxxxx"
+              className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-white focus:outline-none focus:border-[#e8702a]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-medium text-zinc-400 mb-1 flex items-center gap-1">
+              <ShieldCheck className="w-3 h-3 text-purple-400" /> Blynk Auth Token
+            </label>
+            <input
+              type="text"
+              value={authToken}
+              onChange={(e) => setAuthToken(e.target.value)}
+              placeholder="Auth Token"
+              className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-white focus:outline-none focus:border-[#e8702a]"
+            />
+          </div>
         </div>
       </div>
 
       {tab === 'firmware' && (
         <div className="relative">
           <pre className="bg-zinc-900 border border-zinc-800/90 rounded-2xl p-4 text-xs font-mono text-zinc-300 overflow-x-auto max-h-[500px] leading-relaxed">
-            <code>{FIRMWARE_CODE}</code>
+            <code>{firmwareCode}</code>
           </pre>
         </div>
       )}
@@ -495,7 +465,7 @@ export default function FirmwareInspector() {
               <Wifi className="w-4 h-4" /> Network Dual Mode
             </div>
             <p className="text-xs text-zinc-400">
-              Station SSID: <span className="text-white font-mono">"Airtel_Aiman"</span>. If WiFi fails, activates SoftAP fallback <span className="text-white font-mono font-bold">NodeMCU-PetFeeder</span> at <span className="text-white font-mono">192.168.4.1/feed</span>.
+              Station SSID: <span className="text-white font-mono font-bold">"{wifiSSID}"</span>. If WiFi fails, activates SoftAP fallback <span className="text-white font-mono font-bold">NodeMCU-PetFeeder</span> at <span className="text-white font-mono">192.168.4.1/feed</span>.
             </p>
           </div>
         </div>

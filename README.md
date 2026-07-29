@@ -32,6 +32,10 @@ NutriPaws bridges physical hardware dispensers with real-time cloud connectivity
 
 ### 3. How It Was Made
 - **Hardware Architecture**: NodeMCU ESP8266, SG90 / MG996R Servo Motors, Ultrasonic Hopper Level Sensors.
+- **NodeMCU Firmware Files**:
+  - Primary Sketch: `sketch_petfeeder.ino` (Root directory)
+  - Arduino Default Sketch: `sketch_jun17a/sketch_jun17a.ino`
+  - Web App Firmware Studio: React component at `src/components/FirmwareInspector.tsx`
 - **IoT & Cloud Middleware**: Blynk IoT Cloud Virtual Pin datastreams (`V0` trigger, `V1` multiplier, `V2` sensor).
 - **Web Frontend & Backend**: Built with React 18, TypeScript, Tailwind CSS, Vite, and Node.js / Express proxy server.
 
